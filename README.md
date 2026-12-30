@@ -1,4 +1,16 @@
 <!-- SPDX-License-Identifier: MIT -->
+# Xfastirq: bounded-latency interrupts for MyCPU
+
+CA2026 term project. Xfastirq is a RISC-V extension that aims to give
+MyCPU a short interrupt entry latency with a proven upper bound.
+
+- Status: work in progress
+- Base: my finished HW3, commit `811a293`
+
+The original HW3 README follows.
+
+---
+
 # ca2026-mycpu: A RISC-V Processor in Chisel, Task by Task
 
 This repository is Lab 3 of the course. You build a RISC-V
