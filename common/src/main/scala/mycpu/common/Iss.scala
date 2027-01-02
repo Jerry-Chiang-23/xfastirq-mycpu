@@ -394,11 +394,15 @@ class UartModel(base: Long = MemMap.uartBase) extends ModelDevice(base, MemMap.u
 }
 
 /** SimCtrl (D12): a store to `EXIT` ends the program with the low byte of the data as its exit
-  * code, a store to `PUTC` appends a byte to `console`, and `MEIP` bit 0 is read back as stored
-  * and drives the model's `mip.MEIP`. `INSTRET` is the number of instructions retired before the
-  * load that reads it (a trap is not one; `mcountinhibit` and writes to `minstret` do not touch
-  * it), so it is modeled. `CYCLE` counts clock cycles, which the ISA does not determine (counter
+  * code, a store to `PUTC` appends a byte to `console`, and `MEIP` bit 0 as stored drives the
+  * model's `mip.MEIP`. `INSTRET` is the number of instructions retired before the load that reads
+  * it (a trap is not one; `mcountinhibit` and writes to `minstret` do not touch it), so it is
+  * modeled. `CYCLE` counts clock cycles, which the ISA does not determine (counter
   * `Iss.simCtrlCycle`): the model alone counts one cycle per step.
+  *
+  * A store to `MEIP_AT` is accepted and not modeled: the hardware sets `MEIP` in a given clock
+  * cycle, and the model does not know the hardware's cycles. A load of `MEIP` is therefore an
+  * `Input`; the model alone reads back bit 0 as stored.
   */
 class SimCtrlModel(base: Long = MemMap.simCtrlBase) extends ModelDevice(base, MemMap.simCtrlSize) {
   import MemMap.SimCtrl._
@@ -423,14 +427,16 @@ class SimCtrlModel(base: Long = MemMap.simCtrlBase) extends ModelDevice(base, Me
     case _         => 0
   }
   protected def writeWord(offset: Int, data: Long): Unit = offset match {
-    case Exit => exit = Some((data & 0xff).toInt)
-    case Putc => console += (data & 0xff).toChar
-    case Meip => meip = (data & 1) != 0
-    case _    => ()
+    case Exit   => exit = Some((data & 0xff).toInt)
+    case Putc   => console += (data & 0xff).toChar
+    case Meip   => meip = (data & 1) != 0
+    case MeipAt => () // accepted, not modeled
+    case _      => ()
   }
   override protected def kindOf(offset: Int): ReadKind = offset match {
     case CycleLo => ReadKind.Counter(Iss.simCtrlCycle, high = false)
     case CycleHi => ReadKind.Counter(Iss.simCtrlCycle, high = true)
+    case Meip    => ReadKind.Input(0x1) // MEIP_AT may have set it
     case _       => ReadKind.Modeled
   }
   override def elapse(n: Long): Unit = cycle += n

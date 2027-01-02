@@ -46,7 +46,8 @@ object MemMap {
   }
 
   /** SimCtrl register offsets: D12's (`EXIT` 0x00 to `MEIP` 0x1c), or the student's (EX-08,
-    * [[StudentConfig]]).
+    * [[StudentConfig]]). `MEIP_AT` is 0x20 in every configuration: a student's offsets are all
+    * below 0x20, so it never meets one of them.
     */
   object SimCtrl {
     val Exit: Int      = StudentConfig.simCtrl("EXIT")
@@ -57,6 +58,7 @@ object MemMap {
     val InstretHi: Int = StudentConfig.simCtrl("INSTRET_HI")
     val Mark: Int      = StudentConfig.simCtrl("MARK")
     val Meip: Int      = StudentConfig.simCtrl("MEIP")
+    val MeipAt: Int    = 0x20
   }
 
   /** VGA register and buffer offsets (the scaladoc of `mycpu.soc.Vga` in T5 says what each holds). */

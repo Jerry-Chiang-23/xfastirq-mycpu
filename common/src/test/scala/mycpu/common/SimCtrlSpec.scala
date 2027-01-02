@@ -114,4 +114,105 @@ class SimCtrlSpec extends AnyFlatSpec with ChiselSim {
       c.io.exit.valid.expect(true.B, "only address bits [11:2] select a register")
     }
   }
+
+  /** Resets the device: the cycle that follows is cycle 0, as `CYCLE` counts. */
+  def restart(c: SimCtrl): Unit = {
+    c.io.retired.poke(false.B)
+    idle(c)
+    c.reset.poke(true.B)
+    c.clock.step()
+    c.reset.poke(false.B)
+  }
+
+  /** Writes a register in this cycle and goes on to the next one. */
+  def write(c: SimCtrl, offset: Long, wdata: Long, wstrb: Int = 0xf): Unit = {
+    request(c, offset, wdata, wstrb)
+    c.clock.step()
+    idle(c)
+  }
+
+  /** Goes on to the cycle in which `CYCLE` reads `cycle`, and checks `meip` up to and in it. */
+  def runTo(c: SimCtrl, cycle: Int, meip: Boolean): Unit = {
+    var now = request(c, CycleLo)
+    assert(now <= cycle, "the cycle has passed already")
+    c.io.meip.expect(meip.B, s"cycle $now")
+    while (now < cycle) {
+      c.clock.step()
+      now = request(c, CycleLo)
+      c.io.meip.expect(meip.B, s"cycle $now")
+    }
+    idle(c)
+  }
+
+  "MEIP_AT" should "raise meip in the cycle after the one it names, and read 0" in {
+    simulate(new SimCtrl) { c =>
+      restart(c)
+      write(c, MeipAt, 300) // needs more than 8 bits, and bit 0 is 0
+      assert(request(c, MeipAt) == 0, "write-only")
+      runTo(c, 300, meip = false)
+      c.clock.step()
+      runTo(c, 320, meip = true)
+      assert(request(c, Meip) == 1, "MEIP reads the level")
+    }
+  }
+
+  it should "raise meip only once, until it is armed again" in {
+    simulate(new SimCtrl) { c =>
+      restart(c)
+      write(c, MeipAt, 20)
+      runTo(c, 20, meip = false)
+      c.clock.step()
+      runTo(c, 25, meip = true)
+      write(c, Meip, 0)
+      runTo(c, 60, meip = false)
+      write(c, MeipAt, 70)
+      runTo(c, 70, meip = false)
+      c.clock.step()
+      runTo(c, 75, meip = true)
+    }
+  }
+
+  it should "be canceled by a write to MEIP before its cycle" in {
+    simulate(new SimCtrl) { c =>
+      restart(c)
+      write(c, MeipAt, 20)
+      runTo(c, 10, meip = false)
+      write(c, Meip, 0)
+      runTo(c, 40, meip = false)
+    }
+  }
+
+  it should "lose to a write of 0 to MEIP in its own cycle" in {
+    simulate(new SimCtrl) { c =>
+      restart(c)
+      write(c, MeipAt, 20)
+      runTo(c, 20, meip = false)
+      write(c, Meip, 0)
+      runTo(c, 40, meip = false)
+    }
+  }
+
+  // The new time is armed too, but no port shows it: meip is 1 already, and the write to MEIP that
+  // clears it cancels the new time.
+  it should "still raise meip when a new time is written in its own cycle" in {
+    simulate(new SimCtrl) { c =>
+      restart(c)
+      write(c, MeipAt, 20)
+      runTo(c, 20, meip = false)
+      write(c, MeipAt, 30)
+      runTo(c, 40, meip = true)
+    }
+  }
+
+  it should "do nothing after a partial write, or when it was never written" in {
+    simulate(new SimCtrl) { c =>
+      restart(c)
+      runTo(c, 20, meip = false) // never written since reset
+      for (strobe <- Seq(0x1, 0x3, 0x8, 0xe)) {
+        restart(c)
+        write(c, MeipAt, 10, wstrb = strobe)
+        runTo(c, 20, meip = false)
+      }
+    }
+  }
 }

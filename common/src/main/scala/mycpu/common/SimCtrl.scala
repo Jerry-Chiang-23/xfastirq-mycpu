@@ -20,6 +20,9 @@ import chisel3.util._
   *   - `INSTRET` lo/hi (RO): a 64-bit count of the cycles in which `retired` was high.
   *   - `MARK` (WO): `mark` is high for the cycle of the write (the harness logs the counters).
   *   - `MEIP` (RW, reset 0): bit 0 drives `meip`; the other bits read 0.
+  *   - `MEIP_AT` (WO): arms one rise of `meip`: it is 1 from the cycle after the one in which the
+  *     low half of `CYCLE` equals the data. A write to `MEIP` cancels it. Clear `MEIP` first, then
+  *     write the next `MEIP_AT`.
   *
   * Writes take effect only with all four byte strobes set (`wstrb` = 0xF), the same rule as the
   * UART (D12): a write with any other nonzero strobe is answered and does nothing. A read of a
@@ -39,6 +42,8 @@ class SimCtrl extends Module {
   val cycle   = RegInit(0.U(64.W))
   val instret = RegInit(0.U(64.W))
   val meip    = RegInit(false.B)
+  val meip_at = RegInit(0.U(32.W))
+  val armed   = RegInit(false.B)
   cycle := cycle + 1.U
   when(io.retired)(instret := instret + 1.U)
 
@@ -67,6 +72,25 @@ class SimCtrl extends Module {
   io.putc.valid := write && at(Putc)
   io.putc.bits  := byte
   io.mark       := write && at(Mark)
-  when(write && at(Meip))(meip := req.bits.wdata(0))
-  io.meip       := meip
+
+  // When several of these hold in one cycle, the last assignment to a register wins.
+  // The armed time has come: raise MEIP without a store by the CPU, once.
+  when(armed && (cycle(31, 0) === meip_at)) {
+    meip  := true.B
+    armed := false.B
+  }
+
+  // The program sets or clears MEIP itself (a handler clears it): this also cancels MEIP_AT.
+  when(write && at(Meip)) {
+    meip  := req.bits.wdata(0)
+    armed := false.B
+  }
+
+  // The program arms MEIP_AT with the cycle at which MEIP is to be raised.
+  when(write && at(MeipAt)) {
+    meip_at := req.bits.wdata(31, 0)
+    armed   := true.B
+  }
+
+  io.meip := meip
 }

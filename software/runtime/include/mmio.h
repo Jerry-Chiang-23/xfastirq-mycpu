@@ -82,6 +82,8 @@
 #define SIMCTRL_MARK 0x18  // write: snapshot the counters into the retire log
 #define SIMCTRL_MEIP 0x1c  // RW (T3+): bit 0 drives MEIP
 #endif
+// Outside the block above: this offset is the same in every configuration.
+#define SIMCTRL_MEIP_AT 0x20  // WO: the CYCLE_LO value at which MEIP is set
 
 // The IDs of the hpm events (docs/hpm-events.md): those of D12 unless the build
 // defines them (EX-08, -DHPM_EVENT_<name>=...).
